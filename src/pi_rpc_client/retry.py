@@ -1,0 +1,104 @@
+"""Retry classification for :class:`~pi_rpc_client.errors.PiAgentError`.
+
+``classify_agent_error`` decides whether a failed run should be retried,
+aborted, or treated as fatal — based on ``.reason`` and ``.text`` (pi's raw
+error message). It is the default policy used by :meth:`PiAgent.ask` /
+:meth:`PiAgent.ask_skill` when ``max_attempts > 1``, and is available as a
+public utility for callers wrapping streaming methods
+(:meth:`PiAgent.run` / :meth:`PiAgent.stream` / :meth:`PiAgent.run_skill`)
+that cannot auto-retry.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+from .errors import PiAgentError
+
+Decision = Literal["retry", "abort", "fatal"]
+
+# Fatal conditions are checked FIRST. This matters: pi sometimes wraps a fatal
+# provider error (e.g. model_not_found) inside a 5xx transport status, so the
+# text can contain both "503" and "model_not_found". We must not let the 503
+# trick us into retrying a fatal error.
+_FATAL_KEYWORDS = (
+    "model_not_found",
+    "not_found",
+    "authentication_error",
+    "authentication",
+    "permission",
+    "forbidden",
+    "unauthorized",
+    "invalid_api_key",
+    "invalid_request",
+    "invalid_request_error",
+    "does not exist",
+)
+
+# Retryable conditions (transient). Checked after fatal keywords and the
+# leading HTTP status.
+_RETRY_KEYWORDS = (
+    "overloaded",
+    "rate_limit",
+    "rate limit",
+    "service_unavailable",
+    "service unavailable",
+    "bad gateway",
+    "internal server error",
+    "internal_error",
+    "timeout",
+    "timed out",
+    "etimedout",
+    "econnreset",
+    "connection reset",
+    "connection error",
+    "connection refused",
+    "network error",
+    "network reset",
+    "socket closed",
+    "socket hang up",
+    "econnrefused",
+    "epipe",
+    "fetch failed",
+    "too many requests",
+)
+
+# Leading 3-digit HTTP status (pi's errorMessage usually starts with it).
+_LEADING_STATUS = re.compile(r"\s*(\d{3})")
+_FATAL_STATUSES = {"400", "401", "403", "404", "405", "422"}
+_RETRY_STATUSES = {"429", "500", "502", "503", "504", "529"}
+
+
+def classify_agent_error(e: PiAgentError) -> Decision:
+    """Classify a :class:`PiAgentError` into a retry decision.
+
+    - ``reason == "aborted"``         -> ``"abort"``  (interrupted; don't retry)
+    - fatal keyword/status in text    -> ``"fatal"``  (auth / invalid / not-found)
+    - retryable keyword/status        -> ``"retry"``  (overload / rate-limit / 5xx / timeout)
+    - anything else                   -> ``"fatal"``  (conservative: don't loop on unknowns)
+
+    Fatal keywords are checked before retryable ones so that e.g.
+    ``"503 {... model_not_found ...}"`` is classified ``"fatal"`` rather than
+    retried as a 503.
+    """
+    if e.reason == "aborted":
+        return "abort"
+
+    text = (e.text or "").lower()
+
+    if any(k in text for k in _FATAL_KEYWORDS):
+        return "fatal"
+
+    m = _LEADING_STATUS.match(text)
+    if m:
+        code = m.group(1)
+        if code in _FATAL_STATUSES:
+            return "fatal"
+        if code in _RETRY_STATUSES:
+            return "retry"
+
+    if any(k in text for k in _RETRY_KEYWORDS):
+        return "retry"
+
+    return "fatal"
