@@ -21,7 +21,7 @@ from .errors import (
     PiProtocolError,
     PiTimeout,
 )
-from .log import configure, get_logger
+from .log import add_file_handler, configure, get_logger
 from .retry import classify_agent_error
 
 # Library stays silent by default; users enable via configure() or log_level.
@@ -39,6 +39,7 @@ __all__ = [
     "PiProtocolError",
     "PiTimeout",
     "classify_agent_error",
+    "add_file_handler",
     "configure",
     "get_logger",
 ]

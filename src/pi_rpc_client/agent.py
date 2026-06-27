@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import os
 import queue
 import threading
 import time
@@ -147,9 +148,8 @@ class PiAgent:
         timeout: float = 120.0,
         max_attempts: int = 1,
         retry_delay: float = 2.0,
-        retry_on: Callable[[PiAgentError], bool] | None = None,
         log_level: str | int | None = None,
-        log_file: str | None = None,
+        log_file: bool | str | None = None,
     ) -> None:
         self._cli = cli
         self._model = model
@@ -164,7 +164,6 @@ class PiAgent:
         self._default_timeout = timeout
         self._max_attempts = max(1, int(max_attempts))
         self._retry_delay = max(0.0, float(retry_delay))
-        self._retry_on = retry_on
         self._log_level = log_level
         self._log_file = log_file
 
@@ -217,8 +216,12 @@ class PiAgent:
         if self._transport is not None:
             return
 
-        if self._log_level is not None or self._log_file is not None:
-            configure(self._log_level or "INFO", stream=True, file=self._log_file)
+        level = self._log_level or "INFO"
+        log_enabled = self._log_level is not None or bool(self._log_file)
+        if log_enabled:
+            # Startup phase: stderr only. Once the file is set up (after
+            # session_id is known for log_file=True), switch to file-only.
+            configure(level, stream=True, file=None)
 
         argv = self._build_argv()
 
@@ -229,17 +232,31 @@ class PiAgent:
             self._transport = None
             raise
 
-        log.info(
-            "pi started: cli=%s model=%s provider=%s cwd=%s trust=%s",
-            self._cli, self._model, self._provider, self._cwd, self._trust,
-        )
-
         self._dispatch_thread = threading.Thread(
             target=self._dispatch_loop, name="pi-rpc-dispatch", daemon=True
         )
         self._dispatch_thread.start()
 
         self._refresh_session_id()
+
+        # Switch to file-only: stderr stops, all subsequent logs go to the file.
+        if log_enabled and self._log_file:
+            if self._log_file is True:
+                # Auto-name: pi-<session_id>.log under the agent's cwd.
+                sid = self._session_id or "unknown"
+                filename = f"pi-{sid}.log"
+                basedir = os.path.abspath(self._cwd or os.getcwd())
+                path = os.path.join(basedir, filename)
+            else:
+                path = str(self._log_file)
+            self._log_file = path
+            log.info("log file: %s", path)
+            configure(level, stream=False, file=path)
+
+        log.info(
+            "pi started: cli=%s model=%s provider=%s cwd=%s trust=%s",
+            self._cli, self._model, self._provider, self._cwd, self._trust,
+        )
 
     def close(self) -> None:
         if self._closed:
@@ -303,16 +320,10 @@ class PiAgent:
 
         - :class:`PiTimeout` → retry by default (a stall; the run's idle
           timeout fired or pi didn't auto-retry).
-        - :class:`PiAgentError` → the configured ``retry_on`` classifier, or
-          the built-in :func:`~pi_rpc_client.retry.classify_agent_error`
+        - :class:`PiAgentError` → the built-in
+          :func:`~pi_rpc_client.retry.classify_agent_error`
           (True iff the decision is ``"retry"``).
         """
-        if self._retry_on is not None:
-            try:
-                return bool(self._retry_on(e))
-            except Exception:  # noqa: BLE001
-                log.exception("retry_on classifier raised; treating as non-retryable")
-                return False
         if isinstance(e, PiTimeout):
             return True
         return classify_agent_error(e) == "retry"
@@ -472,6 +483,15 @@ class PiAgent:
         """
         return self._session_id
 
+    @property
+    def log_file(self) -> str | None:
+        """Resolved log file path.
+
+        ``None`` if no file logging. After :meth:`start`, ``log_file=True`` is
+        resolved to ``<cwd>/pi-<session_id>.log``; a string path is kept as-is.
+        """
+        return self._log_file if isinstance(self._log_file, str) else None
+
     def _refresh_session_id(self) -> None:
         """Best-effort fetch of the current session id from ``get_state``."""
         try:
@@ -491,6 +511,21 @@ class PiAgent:
 
     def get_session_stats(self) -> dict[str, Any]:
         return (self._send_and_wait({"type": "get_session_stats"}).get("data") or {})
+
+    def get_token_usage(self) -> dict[str, Any]:
+        """Cumulative token usage and cost for the current session.
+
+        Returns a dict with:
+        - ``tokens``: ``{input, output, cacheRead, cacheWrite, total}``
+        - ``cost``: float (USD)
+        - ``contextUsage``: ``{tokens, contextWindow, percent}``
+        """
+        stats = self.get_session_stats()
+        return {
+            "tokens": stats.get("tokens") or {},
+            "cost": stats.get("cost"),
+            "contextUsage": stats.get("contextUsage"),
+        }
 
 
     def set_model(self, provider: str, model_id: str) -> dict[str, Any]:

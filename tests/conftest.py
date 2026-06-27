@@ -259,6 +259,12 @@ def _fake_pi_script() -> str:
                     "cancelled": False,
                     "truncated": False,
                 })
+            elif t == "get_session_stats":
+                respond(req_id, "get_session_stats", data={
+                    "tokens": {"input": 50000, "output": 10000, "cacheRead": 40000, "cacheWrite": 5000, "total": 105000},
+                    "cost": 0.45,
+                    "contextUsage": {"tokens": 60000, "contextWindow": 200000, "percent": 30},
+                })
             elif t == "set_thinking_level":
                 respond(req_id, "set_thinking_level")
             elif t == "boom":

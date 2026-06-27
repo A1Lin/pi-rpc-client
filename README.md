@@ -59,11 +59,10 @@ PiAgent(
     trust="ask",             # 项目信任覆盖： "always" | "never" | "ask"（pi 0.80+）
     extra_args=(),           # 透传给 pi CLI 的额外参数
     timeout=120,             # per-event 空闲超时（秒）；调 ask/run 时传 timeout=None 可关闭（长思考/推理用）
-    max_attempts=1,          # ask/ask_skill 重试次数（1 = 不重试）
+    max_attempts=1,          # ask/ask_skill 尝试次数（1=不重试）
     retry_delay=2.0,         # 重试间隔（秒，固定）
-    retry_on=None,           # 自定义分类器 (PiAgentError)->bool；默认用 classify_agent_error == "retry"
-    log_level=None,          # 开启日志： "INFO"/"DEBUG"/... （默认 None = 静默）
-    log_file=None,           # 同时写日志到该文件（UTF-8 追加）
+    log_level=None,          # 开日志："INFO"/"DEBUG"/...（默认 None=静默）
+    log_file=None,           # True=按 session_id 自动命名(cwd下) / "路径"=精确 / None=不写文件
 )
 ```
 
@@ -105,10 +104,12 @@ text = pi.ask_skill("pdf-tools", "extract report.pdf")
 
 ## 状态与控制
 
-- `get_state()` — 当前运行态快照（模型、thinking 档、isStreaming、sessionId、队列深度等）
-- `session_id` — 当前会话 id（属性，启动后自动拉取，`new_session()` 后刷新）
+- `get_state()` — 当前运行态快照
+- `session_id` — 当前会话 id（属性）
+- `log_file` — 解析后的日志文件路径（属性，`log_file=True` 时为 `<cwd>/pi-<session_id>.log`）
 - `get_messages()` — 会话全部消息
-- `get_session_stats()` — 累计 token / cost / 上下文占用
+- `get_session_stats()` — 累计统计
+- `get_token_usage()` — token 消耗：`{tokens: {input,output,cacheRead,cacheWrite,total}, cost, contextUsage}`
 - `set_model(provider, model_id)` — 切模型
 - `set_thinking_level("off"|"minimal"|"low"|"medium"|"high"|"xhigh")` — 设思考档
 - `bash(cmd) -> BashOutcome` — 经 agent 执行 shell，输出进入下一次 prompt 上下文
@@ -151,7 +152,7 @@ pi.rpc("get_available_models")
 
 ## 重试（内建、可配置、覆盖所有接口）
 
-构造时设 `max_attempts`（默认 `1` = 不重试）。默认分类器 `classify_agent_error(e)` 返回 `"retry"` / `"abort"` / `"fatal"`，可被 `retry_on` 覆盖。
+构造时设 `max_attempts`（默认 `1` = 不重试）。分类器 `classify_agent_error(e)` 返回 `"retry"` / `"abort"` / `"fatal"`。
 
 **自动重试 —— `ask` / `ask_skill`**：瞬态失败按固定间隔（`retry_delay`）重试，失败尝试的半截输出丢弃，只返回成功尝试的结果。fatal 和 abort 立即抛。
 

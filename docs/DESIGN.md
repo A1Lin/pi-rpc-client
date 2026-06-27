@@ -89,9 +89,8 @@ PiAgent(
     timeout=120,             # per-event 空闲超时（秒）；ask/run 传 timeout=None 关闭
     max_attempts=1,          # ask/ask_skill 尝试次数（1=不重试）
     retry_delay=2.0,         # 重试间隔（秒，固定）
-    retry_on=None,           # 自定义分类器 (PiError)->bool
-    log_level=None,          # 开日志："INFO"/"DEBUG"/...
-    log_file=None,           # 同时写日志到文件
+    log_level=None,          # 开日志
+    log_file=None,           # True=按 session_id 自动命名(cwd下) / str=精确路径
 )
 ```
 
@@ -118,7 +117,8 @@ PiAgent(
 
 - `get_state()` — 运行态快照
 - `session_id` — 属性，启动后自动拉取，`new_session()` 后刷新
-- `get_messages()` / `get_session_stats()`
+- `log_file` — 属性，解析后的日志文件路径
+- `get_messages()` / `get_session_stats()` / `get_token_usage()`
 - `set_model(provider, model_id)` / `set_thinking_level(level)`
 - `bash(cmd) -> BashOutcome` — 经 agent 执行 shell
 - `new_session(parent_session=None) -> bool`

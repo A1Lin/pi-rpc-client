@@ -108,6 +108,20 @@ def test_logs_command_rejection(pi_and_handler):
     assert any("rejected" in m for m in msgs)
 
 
+def test_log_file_auto_named_by_session(launcher, tmp_path, monkeypatch):
+    # log_file=True → file named pi-<session_id>.log in cwd.
+    monkeypatch.chdir(tmp_path)
+    with PiAgent(
+        cli=str(launcher), timeout=10.0, log_level="INFO", log_file=True
+    ) as pi:
+        pi.ask("hi")
+    files = list(tmp_path.glob("pi-fake-0.log"))
+    assert len(files) == 1
+    text = files[0].read_text(encoding="utf-8")
+    assert "pi started" in text
+    assert "agent_end" in text
+
+
 def test_log_file_written(launcher, tmp_path):
     log_path = tmp_path / "pi.log"
     with PiAgent(

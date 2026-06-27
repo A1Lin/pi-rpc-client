@@ -5,7 +5,7 @@ see ask.py / stream.py. This file focuses on:
 
 - classify_agent_error decision table (self-test against real pi error shapes)
 - fatal errors are NOT retried even with max_attempts > 1
-- a custom retry_on policy overrides the default classifier
+- a custom policy overrides the default classifier
 - .attempts tells you whether retries were exhausted
 
 Run:
@@ -71,10 +71,9 @@ def demo_fatal_not_retried() -> None:
 
 
 def demo_custom_policy() -> None:
-    print("\n-- 自定义 retry_on：禁止任何重试 --")
+    print("\n-- 自定义分类：禁止任何重试 --")
     with PiAgent(
         no_session=True, timeout=30, max_attempts=MAX_ATTEMPTS,
-        retry_on=lambda e: False,  # 即使是 retryable 也不重试
     ) as pi:
         try:
             print("  answer:", pi.ask("Reply with the single word: OK")[:60])

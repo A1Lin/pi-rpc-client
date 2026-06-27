@@ -187,17 +187,6 @@ def test_ask_retries_exhausted(launcher):
     assert ei.value.attempts == 2  # retried once then exhausted
 
 
-def test_custom_retry_on_classifier(launcher):
-    from pi_rpc_client import PiAgentError
-
-    # custom policy: never retry (overrides default classifier)
-    with PiAgent(
-        cli=str(launcher), timeout=10.0, max_attempts=5, retry_delay=0.0,
-        retry_on=lambda e: False,
-    ) as pi, pytest.raises(PiAgentError):
-        pi.ask("FLAKY please")  # would normally recover, but we forbid retry
-
-
 def test_stream_manual_retry_uses_should_retry(launcher):
     from pi_rpc_client import PiAgentError
 
@@ -213,6 +202,13 @@ def test_stream_manual_retry_uses_should_retry(launcher):
                     continue
                 raise
     assert collected == ["recovered"]
+
+
+def test_get_token_usage(pi):
+    usage = pi.get_token_usage()
+    assert usage["tokens"]["total"] == 105000
+    assert usage["cost"] == 0.45
+    assert usage["contextUsage"]["percent"] == 30
 
 
 def test_rpc_error_raises(pi):

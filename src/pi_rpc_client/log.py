@@ -33,6 +33,18 @@ def get_logger() -> logging.Logger:
     return logging.getLogger(LOGGER_NAME)
 
 
+def add_file_handler(path: str, level: str | int | None = None) -> logging.Handler:
+    """Add a FileHandler to the ``pi_rpc_client`` logger without removing
+    existing handlers. Used for auto-named log files (e.g. by session id)."""
+    logger = get_logger()
+    fh = logging.FileHandler(path, encoding="utf-8")
+    fh.setFormatter(logging.Formatter(_DEFAULT_FMT))
+    if level is not None:
+        fh.setLevel(level)
+    logger.addHandler(fh)
+    return fh
+
+
 def configure(
     level: str | int = "INFO",
     *,
