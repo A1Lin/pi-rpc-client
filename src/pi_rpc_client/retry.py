@@ -22,6 +22,8 @@ Decision = Literal["retry", "abort", "fatal"]
 # provider error (e.g. model_not_found) inside a 5xx transport status, so the
 # text can contain both "503" and "model_not_found". We must not let the 503
 # trick us into retrying a fatal error.
+#
+# Synced with pi's _isNonRetryableProviderLimitError + non-retryable errors.
 _FATAL_KEYWORDS = (
     "model_not_found",
     "not_found",
@@ -34,34 +36,54 @@ _FATAL_KEYWORDS = (
     "invalid_request",
     "invalid_request_error",
     "does not exist",
+    # provider billing / quota limits (pi: _isNonRetryableProviderLimitError)
+    "usage limit",
+    "available balance",
+    "insufficient_quota",
+    "out of budget",
+    "quota exceeded",
+    "billing",
 )
 
 # Retryable conditions (transient). Checked after fatal keywords and the
 # leading HTTP status.
+#
+# Synced with pi's _isRetryableError regex.
 _RETRY_KEYWORDS = (
     "overloaded",
     "rate_limit",
     "rate limit",
+    "too many requests",
     "service_unavailable",
     "service unavailable",
-    "bad gateway",
+    "server error",
     "internal server error",
     "internal_error",
+    "bad gateway",
     "timeout",
     "timed out",
     "etimedout",
     "econnreset",
+    "econnrefused",
+    "epipe",
     "connection reset",
     "connection error",
     "connection refused",
+    "connection lost",
     "network error",
     "network reset",
     "socket closed",
     "socket hang up",
-    "econnrefused",
-    "epipe",
     "fetch failed",
-    "too many requests",
+    "upstream",
+    "reset before headers",
+    "ended without",
+    "stream ended",
+    "http2",
+    "websocket",
+    "other side closed",
+    "terminated",
+    "retry delay",
 )
 
 # Leading 3-digit HTTP status (pi's errorMessage usually starts with it).
