@@ -2,7 +2,7 @@
 
 ## 1. 项目概述
 
-pi-rpc-client 是 [pi coding agent](https://github.com/earendil-works/pi-coding-agent) RPC 模式（`pi --mode rpc`）的 Python 客户端。通过子进程拉起 pi，以 JSONL 协议交互，封装成一套同步、好用的 API。
+pi-rpc-client 是 [pi coding agent](https://github.com/earendil-works/pi) RPC 模式（`pi --mode rpc`）的 Python 客户端。通过子进程拉起 pi，以 JSONL 协议交互，封装成一套同步、好用的 API。
 
 - **语言**：Python ≥ 3.10
 - **依赖**：零运行时依赖（仅 stdlib）

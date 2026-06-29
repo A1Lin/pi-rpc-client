@@ -1,6 +1,6 @@
 # pi-rpc-client
 
-[pi coding agent](https://github.com/earendil-works/pi-coding-agent) RPC 模式的 Python 客户端。把 `pi --mode rpc` 子进程封装成一套好用的同步 API：发对话、流式取输出、驱动 agent 干活、查状态、调 skill，并内建可配置的错误分类与重试。
+[pi coding agent](https://github.com/earendil-works/pi) RPC 模式的 Python 客户端。把 `pi --mode rpc` 子进程封装成一套好用的同步 API：发对话、流式取输出、驱动 agent 干活、查状态、调 skill，并内建可配置的错误分类与重试。
 
 ```python
 from pi_rpc_client import PiAgent, PiAgentError
