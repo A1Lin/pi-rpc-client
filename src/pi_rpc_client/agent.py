@@ -21,7 +21,7 @@ from typing import Any, Literal, TypeVar
 
 from .errors import PiAgentError, PiCommandError, PiError, PiProcessError, PiTimeout
 from .log import configure
-from .retry import classify_agent_error
+from .retry import _LEADING_STATUS, classify_agent_error
 from .transport import AgentTransport, is_eof
 
 log = logging.getLogger(__name__)
@@ -539,6 +539,29 @@ class PiAgent:
     ) -> None:
         self._send_and_wait({"type": "set_thinking_level", "level": level})
 
+    def compact(self, custom_instructions: str | None = None) -> dict[str, Any]:
+        """Proactively compact the session context (RPC ``compact`` command).
+
+        Sends a manual compaction request: the agent aborts any current
+        operation, finds a cut point (keeps recent messages, summarizes the
+        rest via a dedicated LLM call), saves the summary, and reloads the
+        session. The ``compaction_start`` / ``compaction_end`` events are
+        emitted (and logged) during the operation.
+
+        Returns the ``CompactionResult`` dict (``summary``, ``firstKeptEntryId``,
+        ``tokensBefore``, ``estimatedTokensAfter``, ``details``).
+
+        Args:
+            custom_instructions: optional focus instructions appended to the
+                summarization prompt ("Additional focus: …") — controls what
+                the summary emphasizes.
+        """
+        cmd: dict[str, Any] = {"type": "compact"}
+        if custom_instructions is not None:
+            cmd["customInstructions"] = custom_instructions
+        resp = self._send_and_wait(cmd)
+        return resp.get("data") or {}
+
     # ------------------------------------------------------------------
     # Escape hatch: send any raw RPC command
     # ------------------------------------------------------------------
@@ -785,6 +808,15 @@ class PiAgent:
                     log.error("run failed: reason=%s text=%s", reason, _trunc(text))
                     raise PiAgentError(text or f"agent error ({reason})", reason=reason, raw=msg)
                 log.info("transient error (%s); deferring to pi auto_retry", _trunc(text))
+                # pi's _isRetryableError regex includes 5xx + 429 but NOT
+                # other 4xx. For 4xx transient overrides (e.g. "not connected to
+                # query engine" with 401), pi won't auto-retry → raise now so
+                # _retry retries directly, instead of deferring and waiting for
+                # an auto_retry_start that will never come.
+                m = _LEADING_STATUS.match(text.lower())
+                if m and m.group(1).startswith("4") and m.group(1) != "429":
+                    log.info("4xx transient (pi won't auto-retry); raising for direct retry")
+                    raise PiAgentError(text or f"agent error ({reason})", reason=reason, raw=msg)
                 deferred = (text, msg)
                 awaiting_end = False
                 continue

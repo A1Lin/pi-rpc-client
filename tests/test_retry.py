@@ -31,6 +31,12 @@ CASES = [
     ("error", "insufficient_quota", "fatal", "quota -> fatal"),
     (
         "error",
+        '401 {"error":{"message":"Authentication Error, Client is not connected to query engine, you must call connect() before attempting to query data.", "type":"auth_error","code":"401"}}',
+        "retry",
+        "not connected to query engine overrides 401/auth fatal",
+    ),
+    (
+        "error",
         '503 {"error":{"code":"model_not_found","message":"","type":"new_api_error"}}',
         "fatal",
         "model_not_found wins over the 503 wrapper",

@@ -18,10 +18,19 @@ from .errors import PiAgentError
 
 Decision = Literal["retry", "abort", "fatal"]
 
-# Fatal conditions are checked FIRST. This matters: pi sometimes wraps a fatal
-# provider error (e.g. model_not_found) inside a 5xx transport status, so the
-# text can contain both "503" and "model_not_found". We must not let the 503
-# trick us into retrying a fatal error.
+# Transient overrides: checked BEFORE fatal keywords. Some transient errors
+# contain fatal keywords (e.g. "Authentication Error" in a "not connected to
+# query engine" message). These overrides take precedence and classify as retry.
+_TRANSIENT_OVERRIDES = (
+    "not connected to query engine",
+    "must call connect",
+    "client is not connected",
+)
+
+# Fatal conditions are checked FIRST (after overrides). This matters: pi
+# sometimes wraps a fatal provider error (e.g. model_not_found) inside a 5xx
+# transport status, so the text can contain both "503" and "model_not_found".
+# We must not let the 503 trick us into retrying a fatal error.
 #
 # Synced with pi's _isNonRetryableProviderLimitError + non-retryable errors.
 _FATAL_KEYWORDS = (
@@ -108,6 +117,10 @@ def classify_agent_error(e: PiAgentError) -> Decision:
         return "abort"
 
     text = (e.text or "").lower()
+
+    # Transient overrides: take precedence over fatal keywords.
+    if any(k in text for k in _TRANSIENT_OVERRIDES):
+        return "retry"
 
     if any(k in text for k in _FATAL_KEYWORDS):
         return "fatal"
